@@ -545,7 +545,14 @@ button.sm{width:auto;padding:7px 12px;font-size:12px;margin:0}
 .qty-ctrl{display:inline-flex;align-items:center;gap:5px}
 .qty-btn{width:auto;margin:0;padding:3px 9px;font-size:13px;border-radius:8px;box-shadow:none}
 
-/* GLASS LOGIN / SIGNUP MODAL */
+/* ORDERDESK OPS MODULE */
+.ops-box{background:#f3fbf7;border:1.5px solid #6ee7b7;border-radius:16px;padding:12px;margin:12px 0}
+.ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:8px}
+.ops-card{background:#fff;border:1px solid var(--mint-border);border-radius:12px;padding:10px}
+.ops-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ops-link{display:inline-block;padding:6px 10px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:800;color:#fff}
+
+/* GLASS LOGIN / SIGN UP MODAL */
 .modal-backdrop{position:fixed;inset:0;background:rgba(4,28,20,0.34);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:80;display:flex;align-items:center;justify-content:center;padding:14px}
 .glass-modal{width:100%;max-width:430px;background:rgba(6,78,59,0.66);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);border:1.5px solid var(--glass-border);border-radius:24px;padding:20px;box-shadow:0 24px 60px rgba(4,28,20,0.38);color:#ecfdf5}
 .glass-modal .small{color:#d1fae5}
@@ -988,6 +995,59 @@ button.sm{width:auto;padding:7px 12px;font-size:12px;margin:0}
       </div>
       <button onclick="addP()">✅ Product Save Karein</button>
       <h3 style="margin:14px 0 6px;color:#064e3b">🛍️ Mere Products</h3><div id="myP"></div>
+
+      <!-- ORDERDESK CONTROLS (ADDED WITHOUT REMOVING EXISTING FEATURES) -->
+      <div id="tapbazar-ops" class="ops-box no-print">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center">
+          <b style="font-size:14.5px;color:#064e3b">⚡ TapBazar OrderDesk Controls</b>
+          <label style="font-size:12.5px;font-weight:800;color:#047857;cursor:pointer;display:inline-flex;align-items:center;gap:5px">
+            <input type="checkbox" id="rushPauseToggle" style="width:auto;margin:0"> Rush Pause
+          </label>
+        </div>
+
+        <div class="ops-grid">
+          <div class="ops-card">
+            <b style="font-size:12.5px;color:#064e3b">Delivery Zone Fee</b>
+            <select id="zoneSelect" style="margin:6px 0 0;padding:8px;font-size:13px"></select>
+          </div>
+          <div class="ops-card">
+            <b style="font-size:12.5px;color:#064e3b">Staff Escalation WA #</b>
+            <div style="display:flex;gap:6px;margin-top:6px">
+              <input id="staffPhoneInput" type="tel" placeholder="923001234567" style="margin:0;padding:8px;font-size:13px;min-width:0">
+              <button type="button" id="saveStaffBtn" class="sm" onclick="saveOpsStaff()">Save</button>
+            </div>
+          </div>
+          <div class="ops-card">
+            <b style="font-size:12.5px;color:#064e3b">End-of-Day Summary</b>
+            <div id="eodReport" class="small" style="margin-top:4px;color:#062e20"></div>
+          </div>
+        </div>
+
+        <div class="ops-card" style="margin-top:8px">
+          <b style="font-size:12.5px;color:#064e3b">🧾 Customer Cart Bill Total</b>
+          <div id="cartItemsList" style="margin-top:6px"></div>
+          <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;font-size:12.5px">
+            <div style="display:flex;justify-content:space-between"><span>Items Subtotal:</span><b id="opsSubtotal">Rs 0</b></div>
+            <div style="display:flex;justify-content:space-between"><span>Delivery Fee:</span><b id="opsDelivery">Rs 0</b></div>
+            <div style="display:flex;justify-content:space-between;font-size:14.5px;color:#047857;margin-top:2px"><span>Grand Total Bill:</span><b id="opsGrandTotal">Rs 0</b></div>
+          </div>
+          <div class="row" style="margin-top:8px;align-items:center">
+            <input id="opsCustPhone" type="tel" placeholder="Customer WA (92300...)" style="margin:0;padding:8px;font-size:13px">
+            <a id="opsSendBillBtn" class="ops-link" style="background:#059669" target="_blank" rel="noopener">📲 Send Bill on WA</a>
+          </div>
+        </div>
+
+        <div style="margin-top:10px">
+          <b style="font-size:13px;color:#064e3b">Live Order Queue (5m Escalation)</b>
+          <div id="ordersBoard"></div>
+        </div>
+
+        <div style="margin-top:10px">
+          <b style="font-size:13px;color:#064e3b">Catalog Quick Sync (Price & Sold Out)</b>
+          <div id="catalogEditor"></div>
+        </div>
+      </div>
+
       <h3 style="margin:14px 0 6px;color:#064e3b">📦 Aaye Hue Orders</h3><div id="myO"></div>
       <h3 style="margin:14px 0 6px;color:#064e3b">💳 Subscription Jama Karwayein</h3>
       <div id="adminPayDisplay" class="admin-pay-box"></div>
@@ -1113,6 +1173,174 @@ let U = JSON.parse(localStorage.getItem('u')||'null'),
     selectedPill = 'All', authMode = 'login', customerCoords = null;
 
 let activeVisitKey = null, activeChatMode = null;
+
+/* ORDERDESK OPS STATE */
+const OPS_ZONES = { 'Walton Road': 100, 'Lahore Cantt': 150, 'Model Town': 200, 'DHA': 250 };
+const OPS_KEY_ORDERS = 'tapbazar_ops_orders_v2';
+const OPS_KEY_CART = 'tapbazar_ops_cart_v1';
+const OPS_KEY_PAUSE = 'tapbazar_rush_pause_v1';
+const OPS_KEY_STAFF = 'tapbazar_staff_wa_v1';
+
+let opsOrders = JSON.parse(localStorage.getItem(OPS_KEY_ORDERS) || 'null') || [
+  { id: 'TB-101', customer: 'Ayesha', phone: '923001234567', item: 'Khussa Size 38', price: 1850, zone: 'Walton Road', status: 'new', paid: false, createdAt: Date.now() - 6 * 60000 },
+  { id: 'TB-102', customer: 'Bilal', phone: '923007654321', item: 'School Bag Navy', price: 2400, zone: 'Lahore Cantt', status: 'ready', paid: true, createdAt: Date.now() - 25 * 60000 }
+];
+let opsCart = JSON.parse(localStorage.getItem(OPS_KEY_CART) || 'null') || [
+  { id: 'C-1', name: 'Fancy Slipper (SM FootWear)', price: 1650, qty: 1 },
+  { id: 'C-2', name: 'School Bag Navy (Lifestyle)', price: 2400, qty: 1 }
+];
+let opsPaused = localStorage.getItem(OPS_KEY_PAUSE) === 'true';
+let opsStaffPhone = localStorage.getItem(OPS_KEY_STAFF) || SUPPORT_PHONE;
+
+function saveOpsState(){
+  localStorage.setItem(OPS_KEY_ORDERS, JSON.stringify(opsOrders));
+  localStorage.setItem(OPS_KEY_CART, JSON.stringify(opsCart));
+  localStorage.setItem(OPS_KEY_PAUSE, String(opsPaused));
+  localStorage.setItem(OPS_KEY_STAFF, opsStaffPhone);
+}
+
+function initOpsControls(){
+  const zoneSel = $('zoneSelect');
+  if(zoneSel && !zoneSel.options.length){
+    Object.entries(OPS_ZONES).forEach(([area, fee])=>{
+      const opt = document.createElement('option');
+      opt.value = area;
+      opt.textContent = `${area} (+Rs ${fee})`;
+      zoneSel.appendChild(opt);
+    });
+    zoneSel.onchange = ()=>renderOpsModule();
+  }
+  const pauseChk = $('rushPauseToggle');
+  if(pauseChk){
+    pauseChk.checked = opsPaused;
+    pauseChk.onchange = ()=>{ opsPaused = pauseChk.checked; saveOpsState(); notify(opsPaused ? '⏸️ Rush Pause ON' : '▶️ Rush Pause OFF'); };
+  }
+  const staffInp = $('staffPhoneInput');
+  if(staffInp && !staffInp.value) staffInp.value = opsStaffPhone;
+  const custInp = $('opsCustPhone');
+  if(custInp && !custInp.oninput) custInp.oninput = ()=>renderOpsCartBill();
+}
+
+function saveOpsStaff(){
+  const raw = normPhone(($('staffPhoneInput') && $('staffPhoneInput').value) || '');
+  opsStaffPhone = raw || SUPPORT_PHONE;
+  saveOpsState();
+  renderOpsModule();
+  notify('✅ Staff WA # saved!');
+}
+
+function renderOpsCartBill(){
+  const listEl = $('cartItemsList');
+  if(!listEl) return;
+  const zone = ($('zoneSelect') && $('zoneSelect').value) || 'Walton Road';
+  const fee = OPS_ZONES[zone] || 0;
+  const subtotal = opsCart.reduce((sum, c)=>sum + (Number(c.price)||0) * (Number(c.qty)||1), 0);
+  const grand = subtotal + fee;
+
+  listEl.innerHTML = opsCart.length
+    ? opsCart.map(c=>`<div class="cart-row"><div><b>${esc(c.name)}</b> — Rs ${Number(c.price)*Number(c.qty)}</div><div class="qty-ctrl"><button type="button" class="b qty-btn" onclick="opsChangeQty('${esc(c.id)}',-1)">-</button><b>${c.qty}</b><button type="button" class="qty-btn" onclick="opsChangeQty('${esc(c.id)}',1)">+</button></div></div>`).join('')
+    : '<div class="small">Cart khaali hai</div>';
+
+  if($('opsSubtotal')) $('opsSubtotal').innerText = `Rs ${subtotal}`;
+  if($('opsDelivery')) $('opsDelivery').innerText = `Rs ${fee} (${zone})`;
+  if($('opsGrandTotal')) $('opsGrandTotal').innerText = `Rs ${grand}`;
+
+  const phone = normPhone(($('opsCustPhone') && $('opsCustPhone').value) || '') || '923000000000';
+  const lines = opsCart.map(c=>`- ${c.name} x${c.qty} = Rs ${Number(c.price)*Number(c.qty)}`).join('\n');
+  const msg = `TapBazar Bill (${zone}):\n${lines}\nSubtotal: Rs ${subtotal}\nDelivery: Rs ${fee}\nGrand Total Bill: Rs ${grand}`;
+  const btn = $('opsSendBillBtn');
+  if(btn) btn.href = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+}
+
+function opsChangeQty(id, delta){
+  opsCart = opsCart
+    .map(c=>c.id===id ? {...c, qty: c.qty + delta} : c)
+    .filter(c=>c.qty > 0);
+  saveOpsState();
+  renderOpsCartBill();
+}
+
+function renderOpsModule(myShopObj){
+  initOpsControls();
+  renderOpsCartBill();
+
+  const eod = $('eodReport');
+  if(eod){
+    const paid = opsOrders.filter(o=>o.paid);
+    const rev = paid.reduce((sum, o)=>sum + (Number(o.price)||0) + (OPS_ZONES[o.zone]||0), 0);
+    const counts = {};
+    opsOrders.forEach(o=>counts[o.item] = (counts[o.item]||0) + 1);
+    const topItem = Object.entries(counts).sort((a,b)=>b[1]-a[1])[0]?.[0] || '-';
+    eod.innerHTML = `Paid: <b>${paid.length}</b> | Rev: <b>Rs ${rev}</b><br>Top: <b>${esc(topItem)}</b>`;
+  }
+
+  const board = $('ordersBoard');
+  if(board){
+    board.innerHTML = opsOrders.map(o=>{
+      const mins = Math.floor((Date.now() - (o.createdAt||Date.now())) / 60000);
+      const overdue = o.status === 'new' && mins >= 5;
+      const fee = OPS_ZONES[o.zone] || 0;
+      const readyMsg = `https://wa.me/${normPhone(o.phone)}?text=${encodeURIComponent(`Assalam-o-Alaikum ${o.customer}, aapka TapBazar order ${o.id} (${o.item}) ready hai!`)}`;
+      const takeoverMsg = `https://wa.me/${normPhone(o.phone)}?text=${encodeURIComponent(`Assalam-o-Alaikum ${o.customer}, order ${o.id} ke liye main direct baat kar raha hoon.`)}`;
+      const escMsg = `https://wa.me/${normPhone(opsStaffPhone)}?text=${encodeURIComponent(`URGENT ESCALATION: Order ${o.id} (${o.customer} - ${o.item}) 5+ min pending! Total: Rs ${Number(o.price)+fee}`)}`;
+      return `<div class="vis-card" style="border-color:${overdue?'#dc2626':'var(--mint-border)'}">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+          <b>${esc(o.id)} • ${esc(o.customer)} <span class="badge">${esc(o.status.toUpperCase())}</span>${overdue?` <span class="badge red">5m+ ESCALATE</span>`:''}</b>
+          <span class="small">Paid: <b>${o.paid?'YES':'NO'}</b></span>
+        </div>
+        <div class="vis-detail">${esc(o.item)} — Rs ${o.price} + Rs ${fee} (${esc(o.zone)})</div>
+        <div class="ops-actions">
+          <button type="button" class="b sm" onclick="opsOrderAction('${esc(o.id)}','paid')">Mark Paid</button>
+          <button type="button" class="b sm" onclick="opsOrderAction('${esc(o.id)}','ready')">Order Ready</button>
+          <a class="ops-link" style="background:#059669" href="${readyMsg}" target="_blank" rel="noopener">WA Ready</a>
+          <a class="ops-link" style="background:#0f172a" href="${takeoverMsg}" target="_blank" rel="noopener">Takeover</a>
+          ${overdue?`<a class="ops-link" style="background:#dc2626" href="${escMsg}" target="_blank" rel="noopener">Escalate Staff</a>`:''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  const catEl = $('catalogEditor');
+  if(catEl){
+    const items = (myShopObj && Array.isArray(myShopObj.items)) ? myShopObj.items : [];
+    catEl.innerHTML = items.length ? items.map((p,i)=>`<div class="vis-card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;opacity:${p.soldOut?'0.72':'1'}">
+      <b style="text-decoration:${p.soldOut?'line-through':'none'}">${esc(p.n)}</b>
+      <div style="display:flex;align-items:center;gap:6px">
+        <input type="number" value="${Number(p.pr||0)}" onchange="opsSetPrice(${i},this.value)" style="width:88px;margin:0;padding:6px;font-size:12.5px">
+        <button type="button" class="${p.soldOut?'r':'g'} sm" onclick="opsToggleSoldOut(${i})">${p.soldOut?'Sold Out':'In Stock'}</button>
+      </div>
+    </div>`).join('') : '<div class="small">Pehle product add karein.</div>';
+  }
+}
+
+function opsOrderAction(id, action){
+  opsOrders = opsOrders.map(o=>{
+    if(o.id!==id) return o;
+    if(action==='paid') return {...o, paid:!o.paid};
+    if(action==='ready') return {...o, status:'ready'};
+    return o;
+  });
+  saveOpsState();
+  renderOpsModule(S.find(s=>normPhone(s.phone)===normPhone(U&&U.phone)));
+}
+
+async function opsSetPrice(idx, val){
+  const my = S.find(s=>normPhone(s.phone)===normPhone(U&&U.phone));
+  if(!my || !my.items || !my.items[idx]) return;
+  my.items[idx].pr = Math.max(0, Number(val)||0);
+  await syncShopToCloud(my);
+  myShop();
+  notify('💰 Price updated!');
+}
+
+async function opsToggleSoldOut(idx){
+  const my = S.find(s=>normPhone(s.phone)===normPhone(U&&U.phone));
+  if(!my || !my.items || !my.items[idx]) return;
+  my.items[idx].soldOut = !my.items[idx].soldOut;
+  await syncShopToCloud(my);
+  myShop();
+  notify(my.items[idx].soldOut ? '🔴 Marked Sold Out' : '🟢 Marked In Stock');
+}
 
 /* SOFT GUITAR AMBIENT LOOP (WEB AUDIO API) */
 let guitarCtx = null, guitarTimer = null, guitarStep = 0;
@@ -1712,9 +1940,12 @@ function add(i){ const s=S.find(x=>Number(x.id)===Number(cur)),item=s.items[i],e
 function changeQty(pos,d){ if(!cart[pos])return; cart[pos].qty+=d; if(cart[pos].qty<=0)cart.splice(pos,1); rc(); }
 function rc(){ $('bnavCartCount').innerText=cart.reduce((a,b)=>a+b.qty,0); if(!cart.length){$('cart').innerHTML='🛒 Cart khaali hai';return;} const gt=cart.reduce((a,c)=>a+c.qty*c.pr,0); $('cart').innerHTML=cart.map((c,p)=>`<div class="cart-row"><div><b>${esc(c.n)}</b> — Rs ${c.pr*c.qty}</div><div class="qty-ctrl"><button class="b qty-btn" onclick="changeQty(${p},-1)">-</button><b>${c.qty}</b><button class="qty-btn" onclick="changeQty(${p},1)">+</button></div></div>`).join('')+`<div style="margin-top:8px"><b>Total: Rs ${gt}</b></div>`; }
 async function order(){
+  if(opsPaused) return notify('⏸️ Rush Pause active: naye orders abhi roke gaye hain.');
   const s=S.find(x=>Number(x.id)===Number(cur)),cn=($('cNameOrder').value||'').trim(),cp=($('cPhoneOrder').value||'').trim(),a=$('addr').value.trim();
   if(!cart.length||!cn||!cp||!a) return notify('⚠️ Details mukammal karein!');
   const wa=normPhone(s.whats),gt=cart.reduce((x,c)=>x+c.qty*c.pr,0),msg=`*NEW ORDER - ${s.name}*\nCustomer: ${cn} (${cp})\nAddress: ${a}\nTotal: Rs ${gt}`;
+  opsOrders.unshift({ id:'TB-'+String(Date.now()).slice(-4), customer:cn, phone:normPhone(cp), item:cart.map(c=>`${c.n} x${c.qty}`).join(', '), price:gt, zone:'Walton Road', status:'new', paid:false, createdAt:Date.now() });
+  saveOpsState();
   window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`,'_blank'); cart=[]; rc();
 }
 function shareCurrentShop(){ copyText(getShopUrl(cur),'Shop Link'); }
@@ -1736,9 +1967,10 @@ async function myShop(){
   if(my.banner){$('bannerPrev').src=my.banner;$('bannerPrev').classList.remove('hidden');$('removeBannerBtn').classList.remove('hidden');}else{$('bannerPrev').classList.add('hidden');$('removeBannerBtn').classList.add('hidden');}
   const link=getShopUrl(my);$('shopLinkBox').innerText=link;$('qrShopTitle').innerText=my.name;$('qrImg').src=`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(link)}`;
   const f=calcSubscriptionFee((my.items||[]).length);$('adminPayDisplay').innerHTML=`<b>Due: Rs ${f.total}</b> (${f.count} prods)`;
-  $('myP').innerHTML=(my.items||[]).map((p,i)=>`<div class="prod-card"><div style="flex:1"><b>${esc(p.n)}</b> — Rs ${p.pr}</div><button class="r sm" onclick="delP(${i})">X</button></div>`).join('');
+  $('myP').innerHTML=(my.items||[]).map((p,i)=>`<div class="prod-card"><div style="flex:1"><b>${esc(p.n)}</b> — Rs ${p.pr} ${p.soldOut?'<span class="badge red">Sold Out</span>':''}</div><button class="r sm" onclick="delP(${i})">X</button></div>`).join('');
+  renderOpsModule(my);
 }
-async function addP(){ const my=S.find(s=>normPhone(s.phone)===normPhone(U.phone)),pn=$('pn').value.trim(),pp=$('pp').value.trim(); if(!pn||!pp) return; my.items.push({n:pn,u:$('pu').value.trim(),q:$('pq').value.trim(),pr:pp,img:tempImg||''}); await syncShopToCloud(my); $('pn').value='';$('pp').value='';tempImg='';$('imgPrev').classList.add('hidden'); myShop(); }
+async function addP(){ const my=S.find(s=>normPhone(s.phone)===normPhone(U.phone)),pn=$('pn').value.trim(),pp=$('pp').value.trim(); if(!pn||!pp) return; my.items.push({n:pn,u:$('pu').value.trim(),q:$('pq').value.trim(),pr:pp,img:tempImg||'',soldOut:false}); await syncShopToCloud(my); $('pn').value='';$('pp').value='';tempImg='';$('imgPrev').classList.add('hidden'); myShop(); }
 async function delP(i){ const my=S.find(s=>normPhone(s.phone)===normPhone(U.phone)); my.items.splice(i,1); await syncShopToCloud(my); myShop(); }
 async function payR(){ const my=S.find(s=>normPhone(s.phone)===normPhone(U.phone)),tid=$('tid').value.trim(); if(!tid) return; const f=calcSubscriptionFee((my.items||[]).length); const r={id:Date.now(),shopId:my.id,shopName:my.name,amount:f.total,tid,method:$('pm').value,status:'Pending'}; P.push(r); await syncPayReqToCloud(r); $('tid').value=''; notify('💰 Sent!'); }
 async function saveAdminAccount(){ ADM_ACC={bank:$('admBank').value.trim(),title:$('admTitle').value.trim(),accNo:$('admAccNo').value.trim(),fee:$('admFee').value.trim()}; svLocal(); await fbPut('adminAccount',ADM_ACC); notify('✅ Saved!'); }
