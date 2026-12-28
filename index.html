@@ -1938,13 +1938,24 @@ function renderShopProds(items,q=''){
 }
 function add(i){ const s=S.find(x=>Number(x.id)===Number(cur)),item=s.items[i],ex=cart.find(c=>c.idx===i); if(ex)ex.qty+=1;else cart.push({idx:i,n:item.n,u:item.u||'',q:item.q||'',pr:Number(item.pr||0),qty:1}); rc(); notify('🛒 Added!'); }
 function changeQty(pos,d){ if(!cart[pos])return; cart[pos].qty+=d; if(cart[pos].qty<=0)cart.splice(pos,1); rc(); }
-function rc(){ $('bnavCartCount').innerText=cart.reduce((a,b)=>a+b.qty,0); if(!cart.length){$('cart').innerHTML='🛒 Cart khaali hai';return;} const gt=cart.reduce((a,c)=>a+c.qty*c.pr,0); $('cart').innerHTML=cart.map((c,p)=>`<div class="cart-row"><div><b>${esc(c.n)}</b> — Rs ${c.pr*c.qty}</div><div class="qty-ctrl"><button class="b qty-btn" onclick="changeQty(${p},-1)">-</button><b>${c.qty}</b><button class="qty-btn" onclick="changeQty(${p},1)">+</button></div></div>`).join('')+`<div style="margin-top:8px"><b>Total: Rs ${gt}</b></div>`; }
+function rc(){ $('bnavCartCount').innerText=cart.reduce((a,b)=>a+b.qty,0); if(!cart.length){$('cart').innerHTML='🛒 Cart khaali hai';return;} const gt=cart.reduce((a,c)=>a+c.qty*c.pr,0); $('cart').innerHTML=cart.map((c,p)=>`<div class="cart-row"><div><b>${esc(c.n)}</b> ${c.u?`<span class="small">(${esc(c.u)})</span>`:''} — Rs ${c.pr*c.qty}</div><div class="qty-ctrl"><button class="b qty-btn" onclick="changeQty(${p},-1)">-</button><b>${c.qty}</b><button class="qty-btn" onclick="changeQty(${p},1)">+</button></div></div>`).join('')+`<div style="margin-top:8px"><b>Total: Rs ${gt}</b></div>`; }
 async function order(){
   if(opsPaused) return notify('⏸️ Rush Pause active: naye orders abhi roke gaye hain.');
   const s=S.find(x=>Number(x.id)===Number(cur)),cn=($('cNameOrder').value||'').trim(),cp=($('cPhoneOrder').value||'').trim(),a=$('addr').value.trim();
   if(!cart.length||!cn||!cp||!a) return notify('⚠️ Details mukammal karein!');
-  const wa=normPhone(s.whats),gt=cart.reduce((x,c)=>x+c.qty*c.pr,0),msg=`*NEW ORDER - ${s.name}*\nCustomer: ${cn} (${cp})\nAddress: ${a}\nTotal: Rs ${gt}`;
-  opsOrders.unshift({ id:'TB-'+String(Date.now()).slice(-4), customer:cn, phone:normPhone(cp), item:cart.map(c=>`${c.n} x${c.qty}`).join(', '), price:gt, zone:'Walton Road', status:'new', paid:false, createdAt:Date.now() });
+  const wa=normPhone(s.whats),gt=cart.reduce((x,c)=>x+c.qty*c.pr,0);
+  const zone=($('zoneSelect')&&$('zoneSelect').value)||'Walton Road';
+  const fee=OPS_ZONES[zone]||0;
+  const grand=gt+fee;
+  const itemsText=cart.map((c,idx)=>{
+    const meta=[c.u,c.q].filter(Boolean).join(' | ');
+    return `${idx+1}. ${c.n}${meta?` (${meta})`:''} x${c.qty} = Rs ${c.qty*c.pr}`;
+  }).join('\n');
+  const payMode=($('pay')&&$('pay').value)||'Cash on Delivery';
+  const payRef=($('payRef')&&$('payRef').value||'').trim();
+  const locUrl=($('custLocUrl')&&$('custLocUrl').value||'').trim();
+  const msg=`*NEW ORDER - ${s.name}*\nCustomer: ${cn} (${cp})\nAddress: ${a}\n${locUrl?`Map: ${locUrl}\n`:''}\n*Items:*\n${itemsText}\n\nSubtotal: Rs ${gt}\nDelivery (${zone}): Rs ${fee}\n*Total: Rs ${grand}*\nPayment: ${payMode}${payRef?` (${payRef})`:''}`;
+  opsOrders.unshift({ id:'TB-'+String(Date.now()).slice(-4), customer:cn, phone:normPhone(cp), item:cart.map(c=>`${c.n} x${c.qty}`).join(', '), price:gt, zone, status:'new', paid:payMode.includes('Confirmed'), createdAt:Date.now() });
   saveOpsState();
   window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`,'_blank'); cart=[]; rc();
 }
