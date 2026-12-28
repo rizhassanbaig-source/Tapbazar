@@ -935,7 +935,14 @@ button.sm{width:auto;padding:7px 12px;font-size:12px;margin:0}
     <div id="mine" class="card hidden">
       <div style="display:flex;gap:12px;align-items:center">
         <div class="logo" id="ml">🏪</div>
-        <div><b id="mn" style="font-size:18px;color:#064e3b"></b><div class="small" id="md"></div><span class="badge" id="ms"></span></div>
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <b id="mn" style="font-size:18px;color:#064e3b"></b>
+            <button type="button" class="b sm" onclick="renameMyShop()">✏️ Edit Name</button>
+          </div>
+          <div class="small" id="md"></div>
+          <span class="badge" id="ms"></span>
+        </div>
       </div>
       <div class="share-box" style="margin-top:12px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -1969,6 +1976,18 @@ async function mk(){
   const n=$('sn').value.trim(),w=normPhone($('sw').value.trim()); if(!n||!w) return notify('⚠️ Naam aur WhatsApp zaroori!');
   const id=Date.now(),ns={id,slug:makeUniqueSlug(n,id,S),owner:U.name,phone:U.phone,pass:U.pass,name:n,type:$('st').value.trim()||'General',area:$('sa').value.trim()||'Lahore',whats:w,logo:'🏪',on:true,sub:'FREE TRIAL',items:[],geo:{}};
   S.push(ns); await syncShopToCloud(ns); myShop();
+}
+async function renameMyShop(){
+  const my=S.find(s=>normPhone(s.phone)===normPhone(U.phone)); if(!my) return;
+  const nextName=prompt('Naya dukaan naam likhein:',my.name||'');
+  if(!nextName) return;
+  const cleanName=nextName.trim();
+  if(!cleanName||cleanName===my.name) return;
+  my.name=cleanName;
+  await syncShopToCloud(my);
+  myShop();
+  updateHero();
+  notify('✅ Dukaan ka naam update ho gaya!');
 }
 async function myShop(){
   const my=S.find(s=>normPhone(s.phone)===normPhone(U.phone)); if(!my){$('create').classList.remove('hidden');$('mine').classList.add('hidden');return;}
