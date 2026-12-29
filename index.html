@@ -818,6 +818,7 @@ button.sm{width:auto;padding:7px 12px;font-size:12px;margin:0}
           <input id="adTitle" placeholder="Offer / Ad Title (e.g. Eid Flat 20% Off)">
           <input id="adPrice" placeholder="Price (e.g. Rs 1,800)">
           <input id="adShop" value="SM footwear Pakistan" placeholder="Shop Name">
+          <input id="adWhats" type="tel" placeholder="WhatsApp Number (923216556089)">
         </div>
         <div class="ad-upload-box" onclick="$('adImg').click()">
           <div style="font-weight:800;font-size:13px">📸 Ad Picture Lagayein (Tap Karein — 16:9 Recommended)</div>
@@ -1530,7 +1531,7 @@ function renderAdsBoard(){
   const isAdm = isAdminUser();
   if(!ADS.length){
     box.innerHTML = `<div class="ad-board-item">
-      <div><b>SM footwear Pakistan</b><div class="meta">Walton Road • Rs 500+ Plan</div></div>
+      <div><b>SM footwear Pakistan</b><div class="meta">Walton Road • Rs 500+ Plan • WA: +${SUPPORT_PHONE}</div></div>
       <div class="ad-card-actions">
         <button type="button" class="wa sm" onclick="shareAdWAByIndex(-1)">📲 Share</button>
       </div>
@@ -1541,7 +1542,7 @@ function renderAdsBoard(){
     <div>
       ${a.img ? `<img src="${a.img}" class="ad-card-img" alt="${esc(a.title)}">` : ''}
       <b style="margin-top:${a.img?'8px':'0'}">${esc(a.title)}</b>
-      <div class="meta">${esc(a.price||'Best Price')} • ${esc(a.shop||'TapBazar')}</div>
+      <div class="meta">${esc(a.price||'Best Price')} • ${esc(a.shop||'TapBazar')}${a.whats?` • WA: +${esc(a.whats)}`:''}</div>
     </div>
     <div class="ad-card-actions">
       <button type="button" class="wa sm" onclick="shareAdWAByIndex(${idx})">📲 Share</button>
@@ -1551,14 +1552,15 @@ function renderAdsBoard(){
 }
 
 function shareAdWAByIndex(idx){
-  const text = idx < 0
-    ? 'TapBazar Ad: SM footwear Pakistan (Walton Road, Lahore) | https://tapbazar-omega.vercel.app/'
-    : (() => {
-        const a = ADS[idx]; if(!a) return '';
-        return `TapBazar Ad: ${a.title} (${a.price||'Best Price'}) - ${a.shop||'TapBazar'} | https://tapbazar-omega.vercel.app/`;
-      })();
-  if(!text) return;
-  window.open(`https://wa.me/${SUPPORT_PHONE}?text=${encodeURIComponent(text)}`, '_blank');
+  if(idx < 0){
+    const text = 'TapBazar Ad: SM footwear Pakistan (Walton Road, Lahore) | https://tapbazar-omega.vercel.app/';
+    window.open(`https://wa.me/${SUPPORT_PHONE}?text=${encodeURIComponent(text)}`, '_blank');
+    return;
+  }
+  const a = ADS[idx]; if(!a) return;
+  const waTarget = normPhone(a.whats) || SUPPORT_PHONE;
+  const text = `TapBazar Ad: ${a.title} (${a.price||'Best Price'}) - ${a.shop||'TapBazar'} | https://tapbazar-omega.vercel.app/`;
+  window.open(`https://wa.me/${waTarget}?text=${encodeURIComponent(text)}`, '_blank');
 }
 
 async function deleteAd(idx){
@@ -1576,8 +1578,9 @@ async function publishAd(sendWA){
   const title = ($('adTitle').value||'').trim();
   const price = ($('adPrice').value||'').trim() || 'Best Price';
   const shop = ($('adShop').value||'').trim() || 'SM footwear Pakistan';
+  const whats = normPhone(($('adWhats') && $('adWhats').value) || '') || SUPPORT_PHONE;
   if(!title) return notify('⚠️ Offer / Ad title likhein!');
-  const item = {id:Date.now(),title,price,shop,img:tempAdImg||'',ts:Date.now(),by:(U&&U.name)||'Admin'};
+  const item = {id:Date.now(),title,price,shop,whats,img:tempAdImg||'',ts:Date.now(),by:(U&&U.name)||'Admin'};
   ADS.unshift(item);
   ADS = ADS.slice(0,12);
   localStorage.setItem('tb_ads', JSON.stringify(ADS));
@@ -1589,7 +1592,7 @@ async function publishAd(sendWA){
   notify('✅ Ad board mein publish ho gaya!');
   if(sendWA){
     const text = `TapBazar Ad: ${title} (${price}) - ${shop} | https://tapbazar-omega.vercel.app/`;
-    window.open(`https://wa.me/${SUPPORT_PHONE}?text=${encodeURIComponent(text)}`, '_blank');
+    window.open(`https://wa.me/${whats}?text=${encodeURIComponent(text)}`, '_blank');
   }
 }
 
@@ -1597,12 +1600,14 @@ async function requestAdForApproval(){
   const title = ($('adTitle').value||'').trim();
   const price = ($('adPrice').value||'').trim() || 'Best Price';
   const shop = ($('adShop').value||'').trim() || ((U&&U.name)||'Shop');
+  const whats = normPhone(($('adWhats') && $('adWhats').value) || (U&&U.phone) || '');
   if(!title) return notify('⚠️ Offer / Ad title likhein!');
   const req = {
     id: Date.now(),
     title,
     price,
     shop,
+    whats,
     img: tempAdImg || '',
     status: 'Pending',
     requesterPhone: (U&&U.phone)||'',
@@ -1631,7 +1636,7 @@ function renderAdRequestsAdmin(){
       <b>${esc(r.title)} <span class="badge warn">PENDING</span></b>
       <span class="small">${esc(r.price||'Best Price')} • ${esc(r.shop||'Shop')}</span>
     </div>
-    <div class="small" style="margin-top:4px">By: ${esc(r.requesterRole||'guest')} ${r.requesterPhone?`(${esc(r.requesterPhone)})`:''}</div>
+    <div class="small" style="margin-top:4px">By: ${esc(r.requesterRole||'guest')} ${r.requesterPhone?`(${esc(r.requesterPhone)})`:''}${r.whats?` • WA: +${esc(r.whats)}`:''}</div>
     <div class="ops-actions">
       <button type="button" class="g sm" onclick="approveAdRequest(${r.id})">✅ Approve & Publish</button>
       <button type="button" class="r sm" onclick="rejectAdRequest(${r.id})">✖ Reject</button>
@@ -1646,7 +1651,7 @@ async function approveAdRequest(id){
   req.status = 'Approved';
   localStorage.setItem('tb_ad_requests', JSON.stringify(AD_REQUESTS));
   await fbPut(`adRequests/${req.id}`, req);
-  const pub = {id:Date.now(),title:req.title,price:req.price,shop:req.shop,img:req.img||'',ts:Date.now(),by:'Admin Approved'};
+  const pub = {id:Date.now(),title:req.title,price:req.price,shop:req.shop,whats:req.whats||SUPPORT_PHONE,img:req.img||'',ts:Date.now(),by:'Admin Approved'};
   ADS.unshift(pub);
   ADS = ADS.slice(0,12);
   localStorage.setItem('tb_ads', JSON.stringify(ADS));
