@@ -809,27 +809,33 @@ button.sm{width:auto;padding:7px 12px;font-size:12px;margin:0}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div>
           <b style="font-size:16px;color:#064e3b">📢 TapBazar Ad Board</b>
-          <div class="small">Apni dukaan ka offer, tasveer aur ad publish karein aur WhatsApp par share karein</div>
+          <div class="small" id="adBoardDesc">Verified promotions & featured offers — Admin controlled</div>
         </div>
-        <span class="badge">Live Ads</span>
+        <span class="badge" id="adControlBadge">Admin Controlled</span>
       </div>
-      <div class="row" style="margin-top:8px">
-        <input id="adTitle" placeholder="Offer / Ad Title (e.g. Eid Flat 20% Off)">
-        <input id="adPrice" placeholder="Price (e.g. Rs 1,800)">
-        <input id="adShop" value="SM footwear Pakistan" placeholder="Shop Name">
-      </div>
-      <div class="ad-upload-box" onclick="$('adImg').click()">
-        <div style="font-weight:800;font-size:13px">📸 Ad Picture Lagayein (Tap Karein — 16:9 Recommended)</div>
-        <div class="small">Optional tasveer preview ke saath board par publish hogi</div>
-        <input type="file" id="adImg" accept="image/*" class="hidden" onchange="handleAdImg(this)">
-      </div>
-      <div id="adImgPreviewWrap" class="hidden" style="margin-bottom:8px">
-        <img id="adImgPrev" class="ad-img-preview" alt="Ad Image Preview">
-        <button type="button" class="r sm" style="margin-top:6px" onclick="clearAdImg()">✖ Picture Hatayein</button>
-      </div>
-      <div class="row">
-        <button type="button" onclick="publishAd(false)">🚀 Publish Ad</button>
-        <button type="button" class="wa" onclick="publishAd(true)">📲 Publish & WhatsApp</button>
+      <div id="adComposerBox">
+        <div class="row" style="margin-top:8px">
+          <input id="adTitle" placeholder="Offer / Ad Title (e.g. Eid Flat 20% Off)">
+          <input id="adPrice" placeholder="Price (e.g. Rs 1,800)">
+          <input id="adShop" value="SM footwear Pakistan" placeholder="Shop Name">
+        </div>
+        <div class="ad-upload-box" onclick="$('adImg').click()">
+          <div style="font-weight:800;font-size:13px">📸 Ad Picture Lagayein (Tap Karein — 16:9 Recommended)</div>
+          <div class="small">Optional tasveer preview ke saath board par publish hogi</div>
+          <input type="file" id="adImg" accept="image/*" class="hidden" onchange="handleAdImg(this)">
+        </div>
+        <div id="adImgPreviewWrap" class="hidden" style="margin-bottom:8px">
+          <img id="adImgPrev" class="ad-img-preview" alt="Ad Image Preview">
+          <button type="button" class="r sm" style="margin-top:6px" onclick="clearAdImg()">✖ Picture Hatayein</button>
+        </div>
+        <div class="row" id="adminAdActions">
+          <button type="button" onclick="publishAd(false)">🚀 Publish Ad</button>
+          <button type="button" class="wa" onclick="publishAd(true)">📲 Publish & WhatsApp</button>
+        </div>
+        <div class="row hidden" id="requestAdActions">
+          <button type="button" class="o" onclick="requestAdForApproval()">📨 Request Ad for Approval</button>
+          <button type="button" class="b sm" onclick="openAuthModal('login')">🔐 Admin Login</button>
+        </div>
       </div>
       <div id="adsBoard" class="ad-board-grid"></div>
     </section>
@@ -1094,6 +1100,10 @@ button.sm{width:auto;padding:7px 12px;font-size:12px;margin:0}
         <button class="o" onclick="saveAdminAccount()">💾 Admin Account Save Karein</button>
       </div>
       <div class="vis-box">
+        <b style="font-size:14px;color:#064e3b">📢 Pending Ad Requests (Approve / Reject)</b>
+        <div id="adReqList" style="margin-top:6px"></div>
+      </div>
+      <div class="vis-box">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <b style="font-size:14px;color:#064e3b">👀 Website Visitor Logs (Kaun & Kahan Se)</b>
           <button class="r sm" onclick="clearVisitorLogs()">🗑️ Clear Logs</button>
@@ -1183,11 +1193,24 @@ let U = JSON.parse(localStorage.getItem('u')||'null'),
     ADM_ACC = JSON.parse(localStorage.getItem('adm_acc')||'null'),
     SAVED_SHOPS = JSON.parse(localStorage.getItem('tb_saved_shops')||'[]'),
     ADS = JSON.parse(localStorage.getItem('tb_ads')||'[]'),
+    AD_REQUESTS = JSON.parse(localStorage.getItem('tb_ad_requests')||'[]'),
     VISITOR_LOGS = [],
     cur = null, cart = [], tempImg = '', tempAdImg = '', scanStream = null, scanTimer = null,
     selectedPill = 'All', authMode = 'login', customerCoords = null;
 
 let activeVisitKey = null, activeChatMode = null;
+
+function isAdminUser(){ return Boolean(U && U.role === 'admin'); }
+
+function syncAdBoardControls(){
+  const isAdm = isAdminUser();
+  if($('adminAdActions')) $('adminAdActions').classList.toggle('hidden', !isAdm);
+  if($('requestAdActions')) $('requestAdActions').classList.toggle('hidden', isAdm);
+  if($('adControlBadge')) $('adControlBadge').innerText = isAdm ? 'Admin Publish Mode' : 'Admin Controlled';
+  if($('adBoardDesc')) $('adBoardDesc').innerText = isAdm
+    ? 'Admin mode: direct publish, WhatsApp share aur delete active hai'
+    : 'Verified promotions — naya ad publish karne ke liye approval request bhejein ya Admin login karein';
+}
 
 /* ORDERDESK OPS STATE */
 const OPS_ZONES = { 'Local Area': 100, 'Nearby Zone': 150, 'Citywide': 250, 'Custom Area': 0 };
@@ -1502,7 +1525,9 @@ function clearAdImg(){
 }
 
 function renderAdsBoard(){
+  syncAdBoardControls();
   const box = $('adsBoard'); if(!box) return;
+  const isAdm = isAdminUser();
   if(!ADS.length){
     box.innerHTML = `<div class="ad-board-item">
       <div><b>SM footwear Pakistan</b><div class="meta">Walton Road • Rs 500+ Plan</div></div>
@@ -1520,7 +1545,7 @@ function renderAdsBoard(){
     </div>
     <div class="ad-card-actions">
       <button type="button" class="wa sm" onclick="shareAdWAByIndex(${idx})">📲 Share</button>
-      <button type="button" class="r sm" onclick="deleteAd(${idx})">🗑️ Delete</button>
+      ${isAdm ? `<button type="button" class="r sm" onclick="deleteAd(${idx})">🗑️ Delete</button>` : ''}
     </div>
   </div>`).join('');
 }
@@ -1537,6 +1562,7 @@ function shareAdWAByIndex(idx){
 }
 
 async function deleteAd(idx){
+  if(!isAdminUser()) return notify('🔒 Sirf Admin ad delete kar sakta hai!');
   const target = ADS[idx]; if(!target) return;
   ADS.splice(idx, 1);
   localStorage.setItem('tb_ads', JSON.stringify(ADS));
@@ -1546,11 +1572,12 @@ async function deleteAd(idx){
 }
 
 async function publishAd(sendWA){
+  if(!isAdminUser()) return notify('🔒 Sirf Admin direct ad publish kar sakta hai!');
   const title = ($('adTitle').value||'').trim();
   const price = ($('adPrice').value||'').trim() || 'Best Price';
   const shop = ($('adShop').value||'').trim() || 'SM footwear Pakistan';
   if(!title) return notify('⚠️ Offer / Ad title likhein!');
-  const item = {id:Date.now(),title,price,shop,img:tempAdImg||'',ts:Date.now()};
+  const item = {id:Date.now(),title,price,shop,img:tempAdImg||'',ts:Date.now(),by:(U&&U.name)||'Admin'};
   ADS.unshift(item);
   ADS = ADS.slice(0,12);
   localStorage.setItem('tb_ads', JSON.stringify(ADS));
@@ -1564,6 +1591,80 @@ async function publishAd(sendWA){
     const text = `TapBazar Ad: ${title} (${price}) - ${shop} | https://tapbazar-omega.vercel.app/`;
     window.open(`https://wa.me/${SUPPORT_PHONE}?text=${encodeURIComponent(text)}`, '_blank');
   }
+}
+
+async function requestAdForApproval(){
+  const title = ($('adTitle').value||'').trim();
+  const price = ($('adPrice').value||'').trim() || 'Best Price';
+  const shop = ($('adShop').value||'').trim() || ((U&&U.name)||'Shop');
+  if(!title) return notify('⚠️ Offer / Ad title likhein!');
+  const req = {
+    id: Date.now(),
+    title,
+    price,
+    shop,
+    img: tempAdImg || '',
+    status: 'Pending',
+    requesterPhone: (U&&U.phone)||'',
+    requesterRole: (U&&U.role)||'guest',
+    ts: Date.now()
+  };
+  AD_REQUESTS.unshift(req);
+  AD_REQUESTS = AD_REQUESTS.slice(0,30);
+  localStorage.setItem('tb_ad_requests', JSON.stringify(AD_REQUESTS));
+  await fbPut(`adRequests/${req.id}`, req);
+  $('adTitle').value = '';
+  $('adPrice').value = '';
+  clearAdImg();
+  notify('📨 Ad approval ke liye Admin queue mein bhej diya gaya!');
+}
+
+function renderAdRequestsAdmin(){
+  const box = $('adReqList'); if(!box) return;
+  const pending = AD_REQUESTS.filter(r=>r && r.status==='Pending');
+  if(!pending.length){
+    box.innerHTML = '<div class="small">Koi pending ad request nahi hai.</div>';
+    return;
+  }
+  box.innerHTML = pending.map(r=>`<div class="vis-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+      <b>${esc(r.title)} <span class="badge warn">PENDING</span></b>
+      <span class="small">${esc(r.price||'Best Price')} • ${esc(r.shop||'Shop')}</span>
+    </div>
+    <div class="small" style="margin-top:4px">By: ${esc(r.requesterRole||'guest')} ${r.requesterPhone?`(${esc(r.requesterPhone)})`:''}</div>
+    <div class="ops-actions">
+      <button type="button" class="g sm" onclick="approveAdRequest(${r.id})">✅ Approve & Publish</button>
+      <button type="button" class="r sm" onclick="rejectAdRequest(${r.id})">✖ Reject</button>
+    </div>
+  </div>`).join('');
+}
+
+async function approveAdRequest(id){
+  if(!isAdminUser()) return;
+  const req = AD_REQUESTS.find(r=>Number(r.id)===Number(id));
+  if(!req) return;
+  req.status = 'Approved';
+  localStorage.setItem('tb_ad_requests', JSON.stringify(AD_REQUESTS));
+  await fbPut(`adRequests/${req.id}`, req);
+  const pub = {id:Date.now(),title:req.title,price:req.price,shop:req.shop,img:req.img||'',ts:Date.now(),by:'Admin Approved'};
+  ADS.unshift(pub);
+  ADS = ADS.slice(0,12);
+  localStorage.setItem('tb_ads', JSON.stringify(ADS));
+  await fbPut(`ads/${pub.id}`, pub);
+  renderAdsBoard();
+  renderAdRequestsAdmin();
+  notify('✅ Ad approve aur live board par publish ho gaya!');
+}
+
+async function rejectAdRequest(id){
+  if(!isAdminUser()) return;
+  const req = AD_REQUESTS.find(r=>Number(r.id)===Number(id));
+  if(!req) return;
+  req.status = 'Rejected';
+  localStorage.setItem('tb_ad_requests', JSON.stringify(AD_REQUESTS));
+  await fbPut(`adRequests/${req.id}`, req);
+  renderAdRequestsAdmin();
+  notify('✖ Ad request reject kar di gayi.');
 }
 
 function copyReadme(){
@@ -1726,7 +1827,7 @@ function switchAuthMode(mode){ authMode = mode; $('modeLoginBtn').classList.togg
 function pickCat(label){ if($('st')) $('st').value = label; notify('✅ Category selected: ' + label); }
 function toggleCatGrid(){ const grid=$('catGrid'), btn=$('catToggleBtn'); const exp=grid.classList.toggle('expanded'); btn.innerText=exp?'Compact':'Full Width'; }
 function calcSubscriptionFee(cnt){ const c=Number(cnt||0), base=500, addon=(c>50?Math.floor((c-1)/50):0)*200; return {count:c,base,addon,total:base+addon}; }
-function svLocal(){ try{ localStorage.setItem('s',JSON.stringify(S)); localStorage.setItem('pr',JSON.stringify(P)); localStorage.setItem('tb_ads',JSON.stringify(ADS)); if(ADM_ACC) localStorage.setItem('adm_acc',JSON.stringify(ADM_ACC)); }catch(e){} }
+function svLocal(){ try{ localStorage.setItem('s',JSON.stringify(S)); localStorage.setItem('pr',JSON.stringify(P)); localStorage.setItem('tb_ads',JSON.stringify(ADS)); localStorage.setItem('tb_ad_requests',JSON.stringify(AD_REQUESTS)); if(ADM_ACC) localStorage.setItem('adm_acc',JSON.stringify(ADM_ACC)); }catch(e){} }
 async function fbPut(path,data){ try{ await fetch(`${FIREBASE_DB_URL}/${path}.json`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}); }catch(e){} }
 async function fbDelete(path){ try{ await fetch(`${FIREBASE_DB_URL}/${path}.json`,{method:'DELETE'}); }catch(e){} }
 async function fbGet(path){ try{ const r=await fetch(`${FIREBASE_DB_URL}/${path}.json`); return r.ok?await r.json():null; }catch(e){ return null; } }
@@ -1912,11 +2013,12 @@ function sendChatMsg(){ const raw=($('chatInput').value||'').trim(); if(!raw) re
 async function syncShopToCloud(o){ svLocal(); if(o&&o.id) await fbPut(`shops/${o.id}`,o); }
 async function syncPayReqToCloud(o){ svLocal(); if(o&&o.id) await fbPut(`payRequests/${o.id}`,o); }
 async function loadCloudData(){
-  const [sh,rq,ac,adsCloud]=await Promise.all([fbGet('shops'),fbGet('payRequests'),fbGet('adminAccount'),fbGet('ads')]);
+  const [sh,rq,ac,adsCloud,reqCloud]=await Promise.all([fbGet('shops'),fbGet('payRequests'),fbGet('adminAccount'),fbGet('ads'),fbGet('adRequests')]);
   if(sh) S=Object.values(sh).filter(Boolean).map(x=>({...x,items:Array.isArray(x.items)?x.items:[]}));
   if(rq) P=Object.values(rq).filter(Boolean);
   if(ac) ADM_ACC=ac;
   if(adsCloud){ ADS=Object.values(adsCloud).filter(Boolean).sort((a,b)=>(b.ts||0)-(a.ts||0)); renderAdsBoard(); }
+  if(reqCloud){ AD_REQUESTS=Object.values(reqCloud).filter(Boolean).sort((a,b)=>(b.ts||0)-(a.ts||0)); }
   svLocal();
 }
 
@@ -2079,6 +2181,7 @@ async function payR(){ const my=S.find(s=>normPhone(s.phone)===normPhone(U.phone
 async function saveAdminAccount(){ ADM_ACC={bank:$('admBank').value.trim(),title:$('admTitle').value.trim(),accNo:$('admAccNo').value.trim(),fee:$('admFee').value.trim()}; svLocal(); await fbPut('adminAccount',ADM_ACC); notify('✅ Saved!'); }
 function admin(){
   $('s1').innerText=S.length;$('s2').innerText=S.filter(s=>s.sub==='PAID').length;$('s3').innerText=P.filter(p=>p.status==='Pending').length;
+  renderAdRequestsAdmin();
   loadVisitorLogs();
   const aq=($('aq').value||'').toLowerCase();
   $('alist').innerHTML=S.filter(s=>s.name.toLowerCase().includes(aq)).map(s=>`<div class="vis-card" style="display:flex;justify-content:space-between;align-items:center"><b>${esc(s.name)}</b><div style="display:flex;gap:4px"><button class="g sm" onclick="setSub(${s.id},'PAID')">PAID</button><button class="r sm" onclick="togShop(${s.id})">ON/OFF</button></div></div>`).join('');
