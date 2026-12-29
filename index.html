@@ -956,6 +956,10 @@ button.sm{width:auto;padding:7px 12px;font-size:12px;margin:0}
           <button type="button" class="o sm" onclick="saveShopLocation()">💾 Location Save</button>
           <button type="button" class="b sm" onclick="openMyShopMap()">🗺️ Google Maps Mein Kholhein</button>
         </div>
+        <div class="row" style="margin-top:8px;align-items:center">
+          <input id="swEdit" type="tel" placeholder="Dukaan WhatsApp Number (e.g. 923001234567)" style="margin:0">
+          <button type="button" class="wa sm" onclick="saveShopWhatsApp()">💬 Save WA</button>
+        </div>
       </div>
       <div class="share-box" style="margin-top:12px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
@@ -1016,6 +1020,10 @@ button.sm{width:auto;padding:7px 12px;font-size:12px;margin:0}
           <div class="ops-card">
             <b style="font-size:12.5px;color:#064e3b">Delivery Zone Fee</b>
             <select id="zoneSelect" style="margin:6px 0 0;padding:8px;font-size:13px"></select>
+            <div id="customZoneBox" class="hidden" style="margin-top:6px">
+              <input id="customZoneName" placeholder="Custom Area / City Name" style="margin:0 0 6px;padding:7px;font-size:12.5px">
+              <input id="customZoneFee" type="number" min="0" placeholder="Custom Fee (e.g. 200)" style="margin:0;padding:7px;font-size:12.5px">
+            </div>
           </div>
           <div class="ops-card">
             <b style="font-size:12.5px;color:#064e3b">Staff Escalation WA #</b>
@@ -1182,15 +1190,15 @@ let U = JSON.parse(localStorage.getItem('u')||'null'),
 let activeVisitKey = null, activeChatMode = null;
 
 /* ORDERDESK OPS STATE */
-const OPS_ZONES = { 'Walton Road': 100, 'Lahore Cantt': 150, 'Model Town': 200, 'DHA': 250 };
+const OPS_ZONES = { 'Local Area': 100, 'Nearby Zone': 150, 'Citywide': 250, 'Custom Area': 0 };
 const OPS_KEY_ORDERS = 'tapbazar_ops_orders_v2';
 const OPS_KEY_CART = 'tapbazar_ops_cart_v1';
 const OPS_KEY_PAUSE = 'tapbazar_rush_pause_v1';
 const OPS_KEY_STAFF = 'tapbazar_staff_wa_v1';
 
 let opsOrders = JSON.parse(localStorage.getItem(OPS_KEY_ORDERS) || 'null') || [
-  { id: 'TB-101', customer: 'Ayesha', phone: '923001234567', item: 'Khussa Size 38', price: 1850, zone: 'Walton Road', status: 'new', paid: false, createdAt: Date.now() - 6 * 60000 },
-  { id: 'TB-102', customer: 'Bilal', phone: '923007654321', item: 'School Bag Navy', price: 2400, zone: 'Lahore Cantt', status: 'ready', paid: true, createdAt: Date.now() - 25 * 60000 }
+  { id: 'TB-101', customer: 'Ayesha', phone: '923001234567', item: 'Khussa Size 38', price: 1850, zone: 'Local Area', status: 'new', paid: false, createdAt: Date.now() - 6 * 60000 },
+  { id: 'TB-102', customer: 'Bilal', phone: '923007654321', item: 'School Bag Navy', price: 2400, zone: 'Nearby Zone', status: 'ready', paid: true, createdAt: Date.now() - 25 * 60000 }
 ];
 let opsCart = JSON.parse(localStorage.getItem(OPS_KEY_CART) || 'null') || [
   { id: 'C-1', name: 'Fancy Slipper (SM FootWear)', price: 1650, qty: 1 },
@@ -1206,17 +1214,33 @@ function saveOpsState(){
   localStorage.setItem(OPS_KEY_STAFF, opsStaffPhone);
 }
 
+function getZoneConfig(){
+  const sel = ($('zoneSelect') && $('zoneSelect').value) || 'Local Area';
+  const box = $('customZoneBox');
+  if(box) box.classList.toggle('hidden', sel !== 'Custom Area');
+  if(sel === 'Custom Area'){
+    const name = (($('customZoneName') && $('customZoneName').value) || '').trim() || 'Custom Area';
+    const fee = Math.max(0, Number(($('customZoneFee') && $('customZoneFee').value) || 0));
+    return { zone: name, fee };
+  }
+  return { zone: sel, fee: OPS_ZONES[sel] || 0 };
+}
+
 function initOpsControls(){
   const zoneSel = $('zoneSelect');
   if(zoneSel && !zoneSel.options.length){
     Object.entries(OPS_ZONES).forEach(([area, fee])=>{
       const opt = document.createElement('option');
       opt.value = area;
-      opt.textContent = `${area} (+Rs ${fee})`;
+      opt.textContent = area === 'Custom Area' ? 'Custom Area (Enter Name & Fee)' : `${area} (+Rs ${fee})`;
       zoneSel.appendChild(opt);
     });
     zoneSel.onchange = ()=>renderOpsModule();
   }
+  const czName = $('customZoneName');
+  const czFee = $('customZoneFee');
+  if(czName && !czName.oninput) czName.oninput = ()=>renderOpsCartBill();
+  if(czFee && !czFee.oninput) czFee.oninput = ()=>renderOpsCartBill();
   const pauseChk = $('rushPauseToggle');
   if(pauseChk){
     pauseChk.checked = opsPaused;
@@ -1239,8 +1263,7 @@ function saveOpsStaff(){
 function renderOpsCartBill(){
   const listEl = $('cartItemsList');
   if(!listEl) return;
-  const zone = ($('zoneSelect') && $('zoneSelect').value) || 'Walton Road';
-  const fee = OPS_ZONES[zone] || 0;
+  const { zone, fee } = getZoneConfig();
   const subtotal = opsCart.reduce((sum, c)=>sum + (Number(c.price)||0) * (Number(c.qty)||1), 0);
   const grand = subtotal + fee;
 
@@ -1274,7 +1297,7 @@ function renderOpsModule(myShopObj){
   const eod = $('eodReport');
   if(eod){
     const paid = opsOrders.filter(o=>o.paid);
-    const rev = paid.reduce((sum, o)=>sum + (Number(o.price)||0) + (OPS_ZONES[o.zone]||0), 0);
+    const rev = paid.reduce((sum, o)=>sum + (Number(o.price)||0) + (Number(o.fee ?? OPS_ZONES[o.zone])||0), 0);
     const counts = {};
     opsOrders.forEach(o=>counts[o.item] = (counts[o.item]||0) + 1);
     const topItem = Object.entries(counts).sort((a,b)=>b[1]-a[1])[0]?.[0] || '-';
@@ -1286,7 +1309,7 @@ function renderOpsModule(myShopObj){
     board.innerHTML = opsOrders.map(o=>{
       const mins = Math.floor((Date.now() - (o.createdAt||Date.now())) / 60000);
       const overdue = o.status === 'new' && mins >= 5;
-      const fee = OPS_ZONES[o.zone] || 0;
+      const fee = Number(o.fee ?? OPS_ZONES[o.zone]) || 0;
       const readyMsg = `https://wa.me/${normPhone(o.phone)}?text=${encodeURIComponent(`Assalam-o-Alaikum ${o.customer}, aapka TapBazar order ${o.id} (${o.item}) ready hai!`)}`;
       const takeoverMsg = `https://wa.me/${normPhone(o.phone)}?text=${encodeURIComponent(`Assalam-o-Alaikum ${o.customer}, order ${o.id} ke liye main direct baat kar raha hoon.`)}`;
       const escMsg = `https://wa.me/${normPhone(opsStaffPhone)}?text=${encodeURIComponent(`URGENT ESCALATION: Order ${o.id} (${o.customer} - ${o.item}) 5+ min pending! Total: Rs ${Number(o.price)+fee}`)}`;
@@ -1632,8 +1655,7 @@ function calcDistanceKm(a, b){
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 function getDeliveryCalc(shopObj){
-  const zone = ($('zoneSelect') && $('zoneSelect').value) || 'Walton Road';
-  const fallbackFee = OPS_ZONES[zone] || 0;
+  const { zone, fee: fallbackFee } = getZoneConfig();
   const shopCoords = shopObj && shopObj.geo && shopObj.geo.lat!=null && shopObj.geo.lng!=null
     ? {lat:Number(shopObj.geo.lat), lng:Number(shopObj.geo.lng)}
     : parseCoords(shopObj && shopObj.geo && shopObj.geo.mapUrl);
@@ -1665,6 +1687,14 @@ async function saveShopLocation(){
   const mapUrl = /^https?:\/\//i.test(rawLoc) ? rawLoc : (coords ? `https://www.google.com/maps?q=${coords.lat},${coords.lng}` : '');
   my.area = area || my.area || 'Lahore'; my.geo = {lat:coords?coords.lat:(my.geo&&my.geo.lat),lng:coords?coords.lng:(my.geo&&my.geo.lng),mapUrl};
   await syncShopToCloud(my); $('md').innerText = my.type+' • '+my.area; notify('✅ Location save ho gayi!');
+}
+async function saveShopWhatsApp(){
+  const my = S.find(s=>normPhone(s.phone)===normPhone(U.phone)); if(!my) return;
+  const wa = normPhone(($('swEdit') && $('swEdit').value) || '');
+  if(!wa || wa.length < 10) return notify('⚠️ Valid WhatsApp number likhein!');
+  my.whats = wa;
+  await syncShopToCloud(my);
+  notify('💬 Dukaan WhatsApp number update ho gaya!');
 }
 function openMyShopMap(){ const my = S.find(s=>normPhone(s.phone)===normPhone(U.phone)); if(my) window.open(buildMapsUrl(my.geo, `${my.name} ${my.area||''}`), '_blank'); }
 function openShopMap(){ const s = S.find(x=>Number(x.id)===Number(cur)); if(s) window.open(buildMapsUrl(s.geo, `${s.name} ${s.area||''}`), '_blank'); }
@@ -1995,7 +2025,7 @@ async function order(){
   const payRef=($('payRef')&&$('payRef').value||'').trim();
   const locUrl=($('custLocUrl')&&$('custLocUrl').value||'').trim();
   const msg=`*NEW ORDER - ${s.name}*\nCustomer: ${cn} (${cp})\nAddress: ${a}\n${locUrl?`Map: ${locUrl}\n`:''}\n*Items:*\n${itemsText}\n\nSubtotal: Rs ${gt}\n${delLine}\n*Total: Rs ${grand}*\nPayment: ${payMode}${payRef?` (${payRef})`:''}`;
-  opsOrders.unshift({ id:'TB-'+String(Date.now()).slice(-4), customer:cn, phone:normPhone(cp), item:cart.map(c=>`${c.n} x${c.qty}`).join(', '), price:gt, zone, status:'new', paid:payMode.includes('Confirmed'), createdAt:Date.now() });
+  opsOrders.unshift({ id:'TB-'+String(Date.now()).slice(-4), customer:cn, phone:normPhone(cp), item:cart.map(c=>`${c.n} x${c.qty}`).join(', '), price:gt, zone, fee, status:'new', paid:payMode.includes('Confirmed'), createdAt:Date.now() });
   saveOpsState();
   window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`,'_blank'); cart=[]; rc();
 }
@@ -2027,6 +2057,7 @@ async function myShop(){
   $('create').classList.add('hidden');$('mine').classList.remove('hidden');
   $('mn').innerText=my.name;$('md').innerText=my.type+' • '+my.area;$('ms').innerText=my.sub;
   $('sareaEdit').value=my.area||'';$('slocUrl').value=(my.geo&&my.geo.mapUrl)||'';
+  if($('swEdit')) $('swEdit').value=my.whats||'';
   if(my.banner){$('bannerPrev').src=my.banner;$('bannerPrev').classList.remove('hidden');$('removeBannerBtn').classList.remove('hidden');}else{$('bannerPrev').classList.add('hidden');$('removeBannerBtn').classList.add('hidden');}
   const link=getShopUrl(my);$('shopLinkBox').innerText=link;$('qrShopTitle').innerText=my.name;$('qrImg').src=`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(link)}`;
   const f=calcSubscriptionFee((my.items||[]).length);$('adminPayDisplay').innerHTML=`<b>Due: Rs ${f.total}</b> (${f.count} prods)`;
