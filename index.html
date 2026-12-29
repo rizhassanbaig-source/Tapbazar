@@ -1196,10 +1196,7 @@ const OPS_KEY_CART = 'tapbazar_ops_cart_v1';
 const OPS_KEY_PAUSE = 'tapbazar_rush_pause_v1';
 const OPS_KEY_STAFF = 'tapbazar_staff_wa_v1';
 
-let opsOrders = JSON.parse(localStorage.getItem(OPS_KEY_ORDERS) || 'null') || [
-  { id: 'TB-101', customer: 'Ayesha', phone: '923001234567', item: 'Khussa Size 38', price: 1850, zone: 'Local Area', status: 'new', paid: false, createdAt: Date.now() - 6 * 60000 },
-  { id: 'TB-102', customer: 'Bilal', phone: '923007654321', item: 'School Bag Navy', price: 2400, zone: 'Nearby Zone', status: 'ready', paid: true, createdAt: Date.now() - 25 * 60000 }
-];
+let opsOrders = (JSON.parse(localStorage.getItem(OPS_KEY_ORDERS) || '[]') || []).filter(o=>o && (o.shopId || o.shopPhone));
 let opsCart = JSON.parse(localStorage.getItem(OPS_KEY_CART) || 'null') || [
   { id: 'C-1', name: 'Fancy Slipper (SM FootWear)', price: 1650, qty: 1 },
   { id: 'C-2', name: 'School Bag Navy (Lifestyle)', price: 2400, qty: 1 }
@@ -1235,7 +1232,7 @@ function initOpsControls(){
       opt.textContent = area === 'Custom Area' ? 'Custom Area (Enter Name & Fee)' : `${area} (+Rs ${fee})`;
       zoneSel.appendChild(opt);
     });
-    zoneSel.onchange = ()=>renderOpsModule();
+    zoneSel.onchange = ()=>renderOpsModule(S.find(s=>normPhone(s.phone)===normPhone(U&&U.phone)));
   }
   const czName = $('customZoneName');
   const czFee = $('customZoneFee');
@@ -1256,7 +1253,7 @@ function saveOpsStaff(){
   const raw = normPhone(($('staffPhoneInput') && $('staffPhoneInput').value) || '');
   opsStaffPhone = raw || SUPPORT_PHONE;
   saveOpsState();
-  renderOpsModule();
+  renderOpsModule(S.find(s=>normPhone(s.phone)===normPhone(U&&U.phone)));
   notify('✅ Staff WA # saved!');
 }
 
@@ -1290,23 +1287,35 @@ function opsChangeQty(id, delta){
   renderOpsCartBill();
 }
 
+function getScopedOpsOrders(myShopObj){
+  if(!myShopObj) return [];
+  const myShopId = String(myShopObj.id || '');
+  const myShopPhone = normPhone(myShopObj.whats || myShopObj.phone || '');
+  return opsOrders.filter(o =>
+    (myShopId && String(o.shopId || '') === myShopId) ||
+    (myShopPhone && normPhone(o.shopPhone || '') === myShopPhone)
+  );
+}
+
 function renderOpsModule(myShopObj){
   initOpsControls();
   renderOpsCartBill();
 
+  const scopedOrders = getScopedOpsOrders(myShopObj);
+
   const eod = $('eodReport');
   if(eod){
-    const paid = opsOrders.filter(o=>o.paid);
+    const paid = scopedOrders.filter(o=>o.paid);
     const rev = paid.reduce((sum, o)=>sum + (Number(o.price)||0) + (Number(o.fee ?? OPS_ZONES[o.zone])||0), 0);
     const counts = {};
-    opsOrders.forEach(o=>counts[o.item] = (counts[o.item]||0) + 1);
+    scopedOrders.forEach(o=>counts[o.item] = (counts[o.item]||0) + 1);
     const topItem = Object.entries(counts).sort((a,b)=>b[1]-a[1])[0]?.[0] || '-';
     eod.innerHTML = `Paid: <b>${paid.length}</b> | Rev: <b>Rs ${rev}</b><br>Top: <b>${esc(topItem)}</b>`;
   }
 
   const board = $('ordersBoard');
   if(board){
-    board.innerHTML = opsOrders.map(o=>{
+    board.innerHTML = scopedOrders.length ? scopedOrders.map(o=>{
       const mins = Math.floor((Date.now() - (o.createdAt||Date.now())) / 60000);
       const overdue = o.status === 'new' && mins >= 5;
       const fee = Number(o.fee ?? OPS_ZONES[o.zone]) || 0;
@@ -1327,7 +1336,7 @@ function renderOpsModule(myShopObj){
           ${overdue?`<a class="ops-link" style="background:#dc2626" href="${escMsg}" target="_blank" rel="noopener">Escalate Staff</a>`:''}
         </div>
       </div>`;
-    }).join('');
+    }).join('') : '<div class="small">Is dukaan ke liye abhi koi live order nahi hai.</div>';
   }
 
   const catEl = $('catalogEditor');
@@ -2025,7 +2034,7 @@ async function order(){
   const payRef=($('payRef')&&$('payRef').value||'').trim();
   const locUrl=($('custLocUrl')&&$('custLocUrl').value||'').trim();
   const msg=`*NEW ORDER - ${s.name}*\nCustomer: ${cn} (${cp})\nAddress: ${a}\n${locUrl?`Map: ${locUrl}\n`:''}\n*Items:*\n${itemsText}\n\nSubtotal: Rs ${gt}\n${delLine}\n*Total: Rs ${grand}*\nPayment: ${payMode}${payRef?` (${payRef})`:''}`;
-  opsOrders.unshift({ id:'TB-'+String(Date.now()).slice(-4), customer:cn, phone:normPhone(cp), item:cart.map(c=>`${c.n} x${c.qty}`).join(', '), price:gt, zone, fee, status:'new', paid:payMode.includes('Confirmed'), createdAt:Date.now() });
+  opsOrders.unshift({ id:'TB-'+String(Date.now()).slice(-4), shopId:s.id, shopPhone:normPhone(s.whats||s.phone), customer:cn, phone:normPhone(cp), item:cart.map(c=>`${c.n} x${c.qty}`).join(', '), price:gt, zone, fee, status:'new', paid:payMode.includes('Confirmed'), createdAt:Date.now() });
   saveOpsState();
   window.open(`https://wa.me/${wa}?text=${encodeURIComponent(msg)}`,'_blank'); cart=[]; rc();
 }
